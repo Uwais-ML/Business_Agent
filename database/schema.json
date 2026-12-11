@@ -1,0 +1,22 @@
+{
+  "schema": "public",
+  "clients": {
+    "table": "clients"
+  },
+  "documents": {
+    "table": "documents"
+  },
+  "vectors": {
+    "table": "vectors",
+    "dimensions": 1536
+  },
+  "memories": {
+    "table": "memories"
+  },
+  "chunks": {
+    "table": "chunks"
+  },
+  "parent_chunks": {
+    "table": "parent_chunks"
+  }
+}

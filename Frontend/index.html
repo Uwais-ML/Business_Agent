@@ -1,0 +1,1056 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Business Assistant</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        color: #24231f;
+        background: #f5f3ef;
+      }
+
+      * { box-sizing: border-box; }
+      body { margin: 0; min-height: 100vh; }
+      button, input, textarea { font: inherit; }
+
+      .app {
+        width: min(920px, calc(100% - 32px));
+        height: min(820px, calc(100vh - 40px));
+        min-height: 520px;
+        margin: 20px auto;
+        display: grid;
+        grid-template-rows: auto 1fr auto;
+        overflow: hidden;
+        background: #fff;
+        border: 1px solid #e8e5df;
+        border-radius: 18px;
+        box-shadow: 0 22px 65px #382e2012;
+      }
+
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 22px 26px;
+        border-bottom: 1px solid #efede8;
+      }
+
+      .brand { display: flex; align-items: center; gap: 12px; }
+      .mark {
+        display: grid;
+        width: 38px;
+        height: 38px;
+        place-items: center;
+        border-radius: 12px;
+        color: #fff;
+        background: #aa684c;
+      }
+      h1 { margin: 0; font-size: 17px; letter-spacing: -0.03em; }
+      .subtitle { margin: 4px 0 0; color: #89857f; font-size: 12px; }
+      .status {
+        display: flex;
+        align-items: center;
+        padding: 7px 11px;
+        border: 1px solid #eeece7;
+        border-radius: 20px;
+        color: #77736d;
+        background: #fbfaf8;
+        font-size: 12px;
+      }
+      .status::before {
+        display: inline-block;
+        width: 6px;
+        height: 6px;
+        margin-right: 8px;
+        border-radius: 50%;
+        background: #b6b1a9;
+        content: "";
+      }
+      .status[data-active="true"]::before { background: #54856b; }
+
+      .header-actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      label { display: grid; flex: 1; gap: 6px; color: #77736d; font-size: 12px; }
+      input, textarea {
+        width: 100%;
+        border: 1px solid #e4e0d9;
+        border-radius: 11px;
+        outline: none;
+        color: #24231f;
+        background: #fff;
+      }
+      input { padding: 10px 12px; }
+      input:focus, textarea:focus { border-color: #b47a60; box-shadow: 0 0 0 3px #b47a601c; }
+      button {
+        border: 0;
+        border-radius: 11px;
+        color: white;
+        background: #a9684c;
+        cursor: pointer;
+        font-weight: 600;
+      }
+      button:hover { background: #92573e; }
+      button:disabled { cursor: wait; opacity: 0.6; }
+
+      .manage-button { display: flex; align-items: center; gap: 8px; padding: 9px 11px; }
+      .manage-button svg { width: 16px; height: 16px; }
+      .management-backdrop[hidden] { display: none; }
+      .management-backdrop {
+        position: fixed;
+        z-index: 20;
+        inset: 0;
+        background: #211b1666;
+      }
+      .management-sidebar {
+        position: fixed;
+        z-index: 21;
+        inset: 0 auto 0 0;
+        display: flex;
+        width: min(390px, calc(100vw - 28px));
+        flex-direction: column;
+        background: #fff;
+        box-shadow: 18px 0 54px #211b1626;
+        transform: translateX(-105%);
+        transition: transform 180ms ease;
+      }
+      .management-sidebar[data-open="true"] { transform: translateX(0); }
+      .management-sidebar header {
+        padding: 18px 20px;
+        border-bottom: 1px solid #efede8;
+      }
+      .sidebar-heading h2 { margin: 0; font-size: 16px; letter-spacing: -0.02em; }
+      .sidebar-heading p { margin: 4px 0 0; color: #89857f; font-size: 12px; }
+      .sidebar-close { width: 34px; height: 34px; font-size: 20px; }
+      .sidebar-content { flex: 1; overflow-y: auto; padding: 18px 20px 24px; }
+      .management-section { margin-bottom: 18px; padding-bottom: 18px; border-bottom: 1px solid #efede8; }
+      .management-heading {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 10px;
+        color: #34312c;
+        font-size: 13px;
+      }
+      .management-heading button {
+        padding: 5px 9px;
+        border: 1px solid #e8e5df;
+        color: #6d675f;
+        background: #fff;
+        font-size: 11px;
+      }
+      .management-heading button:hover { background: #f6f4f0; }
+      .client-form {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: end;
+        gap: 9px;
+        margin: 12px 0;
+      }
+      .client-form label { min-width: 0; }
+      .client-form button { padding: 10px 12px; }
+      .client-list {
+        display: grid;
+        gap: 6px;
+        max-height: 130px;
+        overflow-y: auto;
+        scrollbar-color: #d7d1c9 transparent;
+      }
+      .client-item {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        padding: 5px;
+        border: 1px solid #eeece7;
+        border-radius: 10px;
+        background: #fcfbf9;
+      }
+      .client-select-button {
+        flex: 1;
+        min-width: 0;
+        padding: 7px 9px;
+        overflow-wrap: anywhere;
+        color: #34312c;
+        background: transparent;
+        text-align: left;
+        font-size: 12px;
+        font-weight: 500;
+      }
+      .client-select-button:hover, .client-select-button[aria-pressed="true"] {
+        color: #744632;
+        background: #f2e9e3;
+      }
+      .client-delete-button {
+        padding: 7px 9px;
+        border: 1px solid #ead8d5;
+        color: #9c4e44;
+        background: #fff;
+        font-size: 11px;
+      }
+      .client-delete-button:hover { background: #fbefed; }
+      .client-list-message { margin: 0; color: #89857f; font-size: 12px; }
+      .documents-client { margin: -4px 0 10px; color: #89857f; font-size: 12px; overflow-wrap: anywhere; }
+      .document-list { display: grid; gap: 7px; max-height: 180px; overflow-y: auto; }
+      .document-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 9px 10px;
+        border: 1px solid #eeece7;
+        border-radius: 10px;
+        background: #fcfbf9;
+      }
+      .document-details { min-width: 0; }
+      .document-name { color: #34312c; font-size: 12px; overflow-wrap: anywhere; }
+      .document-id { margin-top: 3px; color: #89857f; font-size: 10px; overflow-wrap: anywhere; }
+      .document-delete-button {
+        flex: 0 0 auto;
+        padding: 6px 8px;
+        border: 1px solid #ead8d5;
+        color: #9c4e44;
+        background: #fff;
+        font-size: 11px;
+      }
+      .document-delete-button:hover { background: #fbefed; }
+      .document-list-message, .upload-feedback { margin: 8px 0 0; color: #89857f; font-size: 12px; }
+      .upload-form { display: grid; gap: 10px; }
+      .upload-form input[type="file"] { padding: 7px; font-size: 12px; }
+      .upload-form button { justify-self: start; padding: 9px 12px; }
+
+      .messages {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        overflow-y: auto;
+        padding: 26px;
+        scrollbar-color: #d7d1c9 transparent;
+      }
+      .message { max-width: min(78%, 680px); }
+      .message.user { align-self: flex-end; }
+      .message.assistant { align-self: flex-start; }
+      .bubble {
+        padding: 13px 16px;
+        border-radius: 15px;
+        background: #f6f4f0;
+        color: #34312c;
+        line-height: 1.55;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      .user .bubble { color: white; background: #a9684c; border-bottom-right-radius: 5px; }
+      .assistant .bubble { border-bottom-left-radius: 5px; }
+      .response-paragraph { margin: 0 0 10px; white-space: normal; }
+      .response-paragraph:last-child { margin-bottom: 0; }
+      .response-heading { margin: 16px 0 8px; color: #292722; line-height: 1.3; }
+      .response-heading:first-child { margin-top: 0; }
+      .response-heading.level-1 { font-size: 19px; }
+      .response-heading.level-2 { font-size: 16px; }
+      .response-heading.level-3, .response-heading.level-4 { font-size: 14px; }
+      .response-list { margin: 4px 0 12px; padding-left: 22px; white-space: normal; }
+      .response-list li + li { margin-top: 5px; }
+      .response-inline-code {
+        padding: 2px 5px;
+        border: 1px solid #e8e5df;
+        border-radius: 5px;
+        background: #fff;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.9em;
+      }
+      .response-link { color: #92573e; text-decoration: underline; text-underline-offset: 2px; }
+      .table-scroll {
+        max-width: 100%;
+        margin: 12px 0;
+        overflow-x: auto;
+        border: 1px solid #e8e5df;
+        border-radius: 12px;
+        background: #fff;
+      }
+      .response-table {
+        width: 100%;
+        min-width: 420px;
+        border-collapse: collapse;
+        font-size: 13px;
+        white-space: normal;
+      }
+      .response-table th, .response-table td {
+        padding: 10px 12px;
+        border-bottom: 1px solid #efede8;
+        text-align: left;
+        vertical-align: top;
+      }
+      .response-table th { color: #34312c; background: #f2f0eb; font-weight: 650; }
+      .response-table tbody tr:nth-child(even) { background: #fbfaf8; }
+      .response-table tbody tr:last-child td { border-bottom: 0; }
+      .welcome { margin: auto; color: #8b867e; text-align: center; }
+      .welcome strong { display: block; margin-bottom: 8px; color: #34312c; font-size: 22px; letter-spacing: -0.04em; }
+      .activity { display: flex; align-items: center; gap: 9px; color: #817a70; font-size: 12px; }
+      .activity::before {
+        width: 7px;
+        height: 7px;
+        border: 1.5px solid #aa684c;
+        border-right-color: transparent;
+        border-radius: 50%;
+        animation: spin 0.8s linear infinite;
+        content: "";
+      }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after { animation-duration: 0.01ms !important; }
+      }
+
+      .composer {
+        display: flex;
+        align-items: end;
+        gap: 12px;
+        padding: 18px 26px 22px;
+        border-top: 1px solid #efede8;
+      }
+      textarea { min-height: 48px; max-height: 150px; padding: 13px 14px; resize: vertical; }
+      .composer button { min-width: 82px; height: 48px; }
+
+      @media (max-width: 600px) {
+        .app { width: 100%; height: 100vh; min-height: 0; margin: 0; border: 0; border-radius: 0; }
+        header, .messages, .composer { padding-right: 16px; padding-left: 16px; }
+        .manage-button { padding: 8px; }
+        .manage-button span { display: none; }
+        .message { max-width: 90%; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="app">
+      <header>
+        <div class="brand">
+          <div class="mark" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+              <path d="M5 18V6l7 8 7-8v12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div>
+          <h1>Business Assistant</h1>
+            <p class="subtitle">A clearer view of your business</p>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button
+            type="button"
+            class="manage-button"
+            id="manage-button"
+            aria-controls="management-sidebar"
+            aria-expanded="false"
+          >
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+            <span>Clients &amp; documents</span>
+          </button>
+          <span class="status" id="status">Choose a client</span>
+        </div>
+      </header>
+
+      <section class="messages" id="messages" aria-live="polite">
+        <div class="welcome" id="welcome">
+          <strong>What can I help with?</strong>
+          Choose a client, then ask a question.
+        </div>
+      </section>
+
+      <form class="composer" id="chat-form">
+        <textarea id="query" placeholder="Write a message..." rows="1" required></textarea>
+        <button type="submit" id="send-button" disabled>Send</button>
+      </form>
+    </main>
+
+    <div class="management-backdrop" id="management-backdrop" hidden></div>
+    <aside
+      class="management-sidebar"
+      id="management-sidebar"
+      aria-labelledby="management-title"
+      aria-hidden="true"
+      inert
+    >
+      <header>
+        <div class="sidebar-heading">
+          <h2 id="management-title">Clients &amp; documents</h2>
+          <p>Choose a client and manage its documents.</p>
+        </div>
+        <button type="button" class="sidebar-close" id="close-sidebar-button" aria-label="Close panel">×</button>
+      </header>
+      <div class="sidebar-content">
+        <section class="management-section">
+          <div class="management-heading">
+            <strong>Clients</strong>
+            <button type="button" id="refresh-clients-button">Refresh</button>
+          </div>
+          <form class="client-form" id="client-form">
+            <label for="client-id">
+              New or existing client ID
+              <input id="client-id" name="client_id" autocomplete="organization" required>
+            </label>
+            <button type="submit" id="connect-button">Use client</button>
+          </form>
+          <div class="client-list" id="client-list" role="list"></div>
+          <p class="client-list-message" id="client-list-message" role="status" aria-live="polite"></p>
+        </section>
+
+        <section class="management-section">
+          <div class="management-heading">
+            <strong>Documents</strong>
+            <button type="button" id="refresh-documents-button">Refresh</button>
+          </div>
+          <p class="documents-client" id="documents-client">Select a client to view its documents.</p>
+          <div class="document-list" id="document-list" role="list"></div>
+          <p class="document-list-message" id="document-list-message" role="status" aria-live="polite"></p>
+        </section>
+
+        <section class="management-section">
+          <div class="management-heading">
+            <strong>Add a document</strong>
+          </div>
+          <form class="upload-form" id="upload-form">
+            <label for="document-name">
+              Document name
+              <input id="document-name" name="document_name" required>
+            </label>
+            <label for="document-id">
+              Document ID
+              <input id="document-id" name="document_id" required>
+            </label>
+            <label for="document-file">
+              UTF-8 text or Markdown file
+              <input id="document-file" name="file" type="file" accept=".txt,.md,.markdown,text/plain,text/markdown" required>
+            </label>
+            <button type="submit" id="upload-button" disabled>Add document</button>
+            <p class="upload-feedback" id="upload-feedback" role="status" aria-live="polite"></p>
+          </form>
+        </section>
+      </div>
+    </aside>
+
+    <script>
+      const manageButton = document.querySelector("#manage-button");
+      const managementSidebar = document.querySelector("#management-sidebar");
+      const managementBackdrop = document.querySelector("#management-backdrop");
+      const closeSidebarButton = document.querySelector("#close-sidebar-button");
+      const clientForm = document.querySelector("#client-form");
+      const clientInput = document.querySelector("#client-id");
+      const connectButton = document.querySelector("#connect-button");
+      const clientList = document.querySelector("#client-list");
+      const clientListMessage = document.querySelector("#client-list-message");
+      const refreshClientsButton = document.querySelector("#refresh-clients-button");
+      const documentsClient = document.querySelector("#documents-client");
+      const documentList = document.querySelector("#document-list");
+      const documentListMessage = document.querySelector("#document-list-message");
+      const refreshDocumentsButton = document.querySelector("#refresh-documents-button");
+      const uploadForm = document.querySelector("#upload-form");
+      const uploadButton = document.querySelector("#upload-button");
+      const uploadFeedback = document.querySelector("#upload-feedback");
+      const chatForm = document.querySelector("#chat-form");
+      const queryInput = document.querySelector("#query");
+      const sendButton = document.querySelector("#send-button");
+      const messages = document.querySelector("#messages");
+      const status = document.querySelector("#status");
+      const welcome = document.querySelector("#welcome");
+      let activeClient = "";
+
+      clientInput.value = localStorage.getItem("business-assistant-client") || "";
+
+      clientInput.addEventListener("input", () => {
+        if (activeClient && clientInput.value.trim() !== activeClient) {
+          deselectClient(false);
+        }
+      });
+
+      function addMessage(role, text = "") {
+        welcome?.remove();
+        const row = document.createElement("div");
+        row.className = `message ${role}`;
+        const bubble = document.createElement("div");
+        bubble.className = "bubble";
+        bubble.textContent = text;
+        row.append(bubble);
+        messages.append(row);
+        messages.scrollTop = messages.scrollHeight;
+        return bubble;
+      }
+
+      function splitTableRow(line) {
+        const cells = [];
+        let cell = "";
+        const row = line.trim().replace(/^\|/, "").replace(/\|$/, "");
+        for (let index = 0; index < row.length; index += 1) {
+          if (row[index] === "\\" && row[index + 1] === "|") {
+            cell += "|";
+            index += 1;
+          } else if (row[index] === "|") {
+            cells.push(cell.trim());
+            cell = "";
+          } else {
+            cell += row[index];
+          }
+        }
+        cells.push(cell.trim());
+        return cells;
+      }
+
+      function isTableSeparator(line) {
+        const cells = splitTableRow(line);
+        return cells.length > 1 && cells.every((cell) => /^:?-{3,}:?$/.test(cell));
+      }
+
+      function appendInlineFormatting(element, text) {
+        const markdownPattern = /\[[^\]]+\]\(https?:\/\/[^)\s]+\)|<br\s*\/?>|\*\*[^*]+?\*\*|__[^_]+?__|`[^`]+`|\*[^*]+\*|_[^_]+_/gi;
+        let lastIndex = 0;
+        for (const match of text.matchAll(markdownPattern)) {
+          element.append(document.createTextNode(text.slice(lastIndex, match.index)));
+          const token = match[0];
+          const link = token.match(/^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/);
+          if (/^<br\s*\/?>$/i.test(token)) {
+            element.append(document.createElement("br"));
+          } else if (link) {
+            const anchor = document.createElement("a");
+            anchor.className = "response-link";
+            anchor.href = link[2];
+            anchor.target = "_blank";
+            anchor.rel = "noopener noreferrer";
+            anchor.textContent = link[1];
+            element.append(anchor);
+          } else if (token.startsWith("**") || token.startsWith("__")) {
+            const bold = document.createElement("strong");
+            bold.textContent = token.slice(2, -2);
+            element.append(bold);
+          } else if (token.startsWith("`")) {
+            const code = document.createElement("code");
+            code.className = "response-inline-code";
+            code.textContent = token.slice(1, -1);
+            element.append(code);
+          } else {
+            const italic = document.createElement("em");
+            italic.textContent = token.slice(1, -1);
+            element.append(italic);
+          }
+          lastIndex = match.index + match[0].length;
+        }
+        element.append(document.createTextNode(text.slice(lastIndex)));
+      }
+
+      function appendMarkdownBlocks(container, text) {
+        const lines = text.split("\n");
+        let index = 0;
+        while (index < lines.length) {
+          const line = lines[index].trim();
+          if (!line) {
+            index += 1;
+            continue;
+          }
+
+          const heading = line.match(/^(#{1,4})\s+(.+)$/);
+          if (heading) {
+            const element = document.createElement(`h${heading[1].length + 1}`);
+            element.className = `response-heading level-${heading[1].length}`;
+            appendInlineFormatting(element, heading[2]);
+            container.append(element);
+            index += 1;
+            continue;
+          }
+
+          const unorderedItem = line.match(/^[-*+]\s+(.+)$/);
+          const orderedItem = line.match(/^\d+[.)]\s+(.+)$/);
+          if (unorderedItem || orderedItem) {
+            const ordered = Boolean(orderedItem);
+            const list = document.createElement(ordered ? "ol" : "ul");
+            list.className = "response-list";
+            while (index < lines.length) {
+              const item = lines[index].trim().match(
+                ordered ? /^\d+[.)]\s+(.+)$/ : /^[-*+]\s+(.+)$/,
+              );
+              if (!item) break;
+              const listItem = document.createElement("li");
+              appendInlineFormatting(listItem, item[1]);
+              list.append(listItem);
+              index += 1;
+            }
+            container.append(list);
+            continue;
+          }
+
+          const paragraph = [];
+          while (index < lines.length) {
+            const currentLine = lines[index].trim();
+            if (
+              !currentLine
+              || /^#{1,4}\s+/.test(currentLine)
+              || /^[-*+]\s+/.test(currentLine)
+              || /^\d+[.)]\s+/.test(currentLine)
+            ) {
+              break;
+            }
+            paragraph.push(currentLine);
+            index += 1;
+          }
+          const element = document.createElement("p");
+          element.className = "response-paragraph";
+          appendInlineFormatting(element, paragraph.join(" "));
+          container.append(element);
+        }
+      }
+
+      function tableAlignment(separator) {
+        if (separator.startsWith(":") && separator.endsWith(":")) return "center";
+        if (separator.endsWith(":")) return "right";
+        return "left";
+      }
+
+      function renderResponse(bubble, text) {
+        const lines = text.split("\n");
+        const content = document.createDocumentFragment();
+        let plainLines = [];
+
+        function appendPlainText() {
+          if (plainLines.length) {
+            appendMarkdownBlocks(content, plainLines.join("\n"));
+            plainLines = [];
+          }
+        }
+
+        for (let index = 0; index < lines.length;) {
+          if (
+            index + 1 >= lines.length
+            || !lines[index].includes("|")
+            || !isTableSeparator(lines[index + 1])
+          ) {
+            plainLines.push(lines[index]);
+            index += 1;
+            continue;
+          }
+
+          appendPlainText();
+          const headers = splitTableRow(lines[index]);
+          const separators = splitTableRow(lines[index + 1]);
+          const rows = [];
+          index += 2;
+          while (index < lines.length && lines[index].trim() && lines[index].includes("|")) {
+            rows.push(splitTableRow(lines[index]));
+            index += 1;
+          }
+
+          const table = document.createElement("table");
+          table.className = "response-table";
+          const thead = table.createTHead();
+          const headerRow = thead.insertRow();
+          headers.forEach((value, cellIndex) => {
+            const cell = document.createElement("th");
+            cell.scope = "col";
+            appendInlineFormatting(cell, value);
+            cell.style.textAlign = tableAlignment(separators[cellIndex] || "");
+            headerRow.append(cell);
+          });
+
+          const body = table.createTBody();
+          rows.forEach((row) => {
+            const tableRow = body.insertRow();
+            headers.forEach((_, cellIndex) => {
+              const cell = tableRow.insertCell();
+              appendInlineFormatting(cell, row[cellIndex] || "");
+              cell.style.textAlign = tableAlignment(separators[cellIndex] || "");
+            });
+          });
+
+          const wrapper = document.createElement("div");
+          wrapper.className = "table-scroll";
+          wrapper.append(table);
+          content.append(wrapper);
+        }
+
+        appendPlainText();
+        bubble.replaceChildren(content);
+      }
+
+      function describeStatus(value) {
+        if (value === "retrieving_info") return "Looking through your documents";
+        if (value.startsWith("running_tool:internet_search")) return "Searching the web";
+        if (value.startsWith("running_tool:")) return "Working with a tool";
+        if (value === "streaming_response") return "Writing a response";
+        if (value === "finalizing_response") return "Putting it together";
+        if (value === "completed" || value === "idle") return "Ready";
+        if (value === "error") return "Something went wrong";
+        return "Thinking";
+      }
+
+      function setStatus(text, active) {
+        status.textContent = text;
+        status.dataset.active = String(active);
+      }
+
+      async function responseError(response) {
+        let detail = response.statusText;
+        try {
+          detail = (await response.json()).detail || detail;
+        } catch {}
+        throw new Error(detail || "Request failed.");
+      }
+
+      function openManagementSidebar() {
+        managementSidebar.dataset.open = "true";
+        managementSidebar.setAttribute("aria-hidden", "false");
+        managementSidebar.removeAttribute("inert");
+        managementBackdrop.hidden = false;
+        manageButton.setAttribute("aria-expanded", "true");
+        closeSidebarButton.focus();
+        refreshClients().catch((error) => {
+          clientListMessage.textContent = `Could not load clients: ${error.message}`;
+        });
+        if (activeClient) {
+          refreshDocuments().catch((error) => {
+            documentListMessage.textContent = `Could not load documents: ${error.message}`;
+          });
+        }
+      }
+
+      function closeManagementSidebar() {
+        managementSidebar.dataset.open = "false";
+        managementSidebar.setAttribute("aria-hidden", "true");
+        managementSidebar.setAttribute("inert", "");
+        managementBackdrop.hidden = true;
+        manageButton.setAttribute("aria-expanded", "false");
+        manageButton.focus();
+      }
+
+      function deselectClient(clearInput = false) {
+        activeClient = "";
+        if (clearInput) clientInput.value = "";
+        localStorage.removeItem("business-assistant-client");
+        sendButton.disabled = true;
+        uploadButton.disabled = true;
+        uploadForm.reset();
+        uploadFeedback.textContent = "";
+        documentList.replaceChildren();
+        documentsClient.textContent = "Select a client to view its documents.";
+        documentListMessage.textContent = "";
+        clientList.querySelectorAll(".client-select-button").forEach((button) => {
+          button.setAttribute("aria-pressed", "false");
+        });
+        messages.replaceChildren(welcome);
+        setStatus("Choose a client", false);
+      }
+
+      function selectClient(clientId) {
+        if (activeClient && activeClient !== clientId) {
+          messages.replaceChildren(welcome);
+          uploadForm.reset();
+          uploadFeedback.textContent = "";
+        }
+        activeClient = clientId;
+        clientInput.value = clientId;
+        localStorage.setItem("business-assistant-client", clientId);
+        sendButton.disabled = false;
+        uploadButton.disabled = false;
+        setStatus(`Using ${clientId}`, true);
+        clientList.querySelectorAll(".client-select-button").forEach((button) => {
+          button.setAttribute("aria-pressed", String(button.dataset.clientId === clientId));
+        });
+        documentsClient.textContent = `Documents for ${clientId}`;
+        refreshDocuments().catch((error) => {
+          documentListMessage.textContent = `Could not load documents: ${error.message}`;
+        });
+      }
+
+      function renderClients(clients) {
+        clientList.replaceChildren();
+        clients.forEach((clientId) => {
+          const item = document.createElement("div");
+          item.className = "client-item";
+          item.setAttribute("role", "listitem");
+
+          const selectButton = document.createElement("button");
+          selectButton.type = "button";
+          selectButton.className = "client-select-button";
+          selectButton.textContent = clientId;
+          selectButton.dataset.clientId = clientId;
+          selectButton.setAttribute("aria-pressed", String(clientId === activeClient));
+          selectButton.addEventListener("click", () => selectClient(clientId));
+
+          const deleteButton = document.createElement("button");
+          deleteButton.type = "button";
+          deleteButton.className = "client-delete-button";
+          deleteButton.textContent = "Delete";
+          deleteButton.setAttribute("aria-label", `Delete client ${clientId}`);
+          deleteButton.addEventListener("click", () => deleteClient(clientId));
+
+          item.append(selectButton, deleteButton);
+          clientList.append(item);
+        });
+        clientListMessage.textContent = clients.length ? "" : "No clients yet.";
+      }
+
+      function renderDocuments(documents) {
+        documentList.replaceChildren();
+        documents.forEach((documentInfo) => {
+          const item = document.createElement("div");
+          item.className = "document-item";
+          item.setAttribute("role", "listitem");
+
+          const details = document.createElement("div");
+          details.className = "document-details";
+          const name = document.createElement("div");
+          name.className = "document-name";
+          name.textContent = documentInfo.document_name;
+          const id = document.createElement("div");
+          id.className = "document-id";
+          id.textContent = documentInfo.document_id;
+          details.append(name, id);
+
+          const deleteButton = document.createElement("button");
+          deleteButton.type = "button";
+          deleteButton.className = "document-delete-button";
+          deleteButton.textContent = "Delete";
+          deleteButton.setAttribute(
+            "aria-label",
+            `Delete document ${documentInfo.document_name}`,
+          );
+          deleteButton.addEventListener("click", () => deleteDocument(documentInfo));
+
+          item.append(details, deleteButton);
+          documentList.append(item);
+        });
+        documentListMessage.textContent = documents.length
+          ? ""
+          : "No documents have been added to this client.";
+      }
+
+      async function refreshClients() {
+        clientListMessage.textContent = "Loading clients...";
+        const response = await fetch("/clients");
+        if (!response.ok) await responseError(response);
+        const { clients } = await response.json();
+        if (!Array.isArray(clients)) throw new Error("Invalid client list response.");
+
+        if (activeClient && !clients.includes(activeClient)) deselectClient(true);
+        renderClients(clients);
+        if (!activeClient) {
+          const savedClient = localStorage.getItem("business-assistant-client");
+          if (savedClient && clients.includes(savedClient)) selectClient(savedClient);
+          else if (savedClient && clientInput.value === savedClient) {
+            clientInput.value = "";
+            localStorage.removeItem("business-assistant-client");
+          }
+        }
+        return clients;
+      }
+
+      async function refreshDocuments() {
+        if (!activeClient) {
+          documentList.replaceChildren();
+          documentsClient.textContent = "Select a client to view its documents.";
+          documentListMessage.textContent = "";
+          return [];
+        }
+
+        documentListMessage.textContent = "Loading documents...";
+        const params = new URLSearchParams({ client_id: activeClient });
+        const response = await fetch(`/documents?${params}`);
+        if (!response.ok) await responseError(response);
+        const { documents } = await response.json();
+        if (!Array.isArray(documents)) throw new Error("Invalid document list response.");
+        renderDocuments(documents);
+        return documents;
+      }
+
+      async function deleteClient(clientId) {
+        const confirmed = window.confirm(
+          `Permanently delete "${clientId}" and all its documents, chunks, vectors, and chat history? This cannot be undone.`,
+        );
+        if (!confirmed) return;
+
+        clientListMessage.textContent = `Deleting ${clientId}...`;
+        try {
+          const response = await fetch(`/clients/${encodeURIComponent(clientId)}`, {
+            method: "DELETE",
+          });
+          if (!response.ok) await responseError(response);
+        } catch (error) {
+          clientListMessage.textContent = `Could not delete client: ${error.message}`;
+          return;
+        }
+
+        if (activeClient === clientId) deselectClient(true);
+        try {
+          await refreshClients();
+        } catch (error) {
+          clientListMessage.textContent = `Client deleted, but the list could not be refreshed: ${error.message}`;
+        }
+      }
+
+      async function deleteDocument(documentInfo) {
+        const confirmed = window.confirm(
+          `Permanently delete "${documentInfo.document_name}" and its indexed content? This cannot be undone.`,
+        );
+        if (!confirmed) return;
+
+        documentListMessage.textContent = `Deleting ${documentInfo.document_name}...`;
+        try {
+          const params = new URLSearchParams({
+            client_id: activeClient,
+            document_id: documentInfo.document_id,
+          });
+          const response = await fetch(`/documents?${params}`, { method: "DELETE" });
+          if (!response.ok) await responseError(response);
+        } catch (error) {
+          documentListMessage.textContent = `Could not delete document: ${error.message}`;
+          return;
+        }
+
+        try {
+          await refreshDocuments();
+        } catch (error) {
+          documentListMessage.textContent = `Document deleted, but the list could not be refreshed: ${error.message}`;
+        }
+      }
+
+      manageButton.addEventListener("click", openManagementSidebar);
+      closeSidebarButton.addEventListener("click", closeManagementSidebar);
+      managementBackdrop.addEventListener("click", closeManagementSidebar);
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && managementSidebar.dataset.open === "true") {
+          closeManagementSidebar();
+        }
+      });
+
+      refreshClientsButton.addEventListener("click", () => {
+        refreshClients().catch((error) => {
+          clientListMessage.textContent = `Could not load clients: ${error.message}`;
+        });
+      });
+      refreshDocumentsButton.addEventListener("click", () => {
+        refreshDocuments().catch((error) => {
+          documentListMessage.textContent = `Could not load documents: ${error.message}`;
+        });
+      });
+
+      refreshClients().catch((error) => {
+        clientListMessage.textContent = `Could not load clients: ${error.message}`;
+      });
+
+      clientForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const clientId = clientInput.value.trim();
+        if (!clientId) return;
+
+        connectButton.disabled = true;
+        setStatus("Connecting...", false);
+        try {
+          const response = await fetch("/add_client", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ client_id: clientId, client_name: clientId }),
+          });
+          if (!response.ok) await responseError(response);
+          selectClient(clientId);
+          refreshClients().catch((error) => {
+            clientListMessage.textContent = `Could not load clients: ${error.message}`;
+          });
+        } catch (error) {
+          setStatus(error.message, false);
+        } finally {
+          connectButton.disabled = false;
+        }
+      });
+
+      uploadForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (!activeClient) return;
+
+        uploadButton.disabled = true;
+        uploadFeedback.textContent = "Uploading and indexing...";
+        try {
+          const formData = new FormData(uploadForm);
+          formData.set("client_id", activeClient);
+          const response = await fetch("/add_document", {
+            method: "POST",
+            body: formData,
+          });
+          if (!response.ok) await responseError(response);
+          uploadFeedback.textContent = "Document added and indexed.";
+          uploadForm.reset();
+          refreshDocuments().catch((error) => {
+            documentListMessage.textContent = `Could not load documents: ${error.message}`;
+          });
+        } catch (error) {
+          uploadFeedback.textContent = error.message;
+        } finally {
+          uploadButton.disabled = !activeClient;
+        }
+      });
+
+      chatForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const query = queryInput.value.trim();
+        if (!activeClient || !query) return;
+
+        addMessage("user", query);
+        const answer = addMessage("assistant");
+        const answerText = document.createTextNode("");
+        const activity = document.createElement("span");
+        activity.className = "activity";
+        activity.textContent = "Thinking";
+        answer.append(answerText, activity);
+        queryInput.value = "";
+        sendButton.disabled = true;
+        setStatus("Thinking...", true);
+
+        const updateActivity = async () => {
+          try {
+            const response = await fetch(`/llm/status?client_id=${encodeURIComponent(activeClient)}`);
+            if (response.ok) {
+              const { status: current } = await response.json();
+              activity.textContent = describeStatus(current);
+              setStatus(activity.textContent, true);
+            }
+          } catch {
+            activity.textContent = "Working";
+          }
+        };
+        const activityTimer = setInterval(updateActivity, 600);
+
+        try {
+          const response = await fetch("/llm/stream", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ client_id: activeClient, query }),
+          });
+          if (!response.ok) await responseError(response);
+          if (!response.body) throw new Error("The response stream is unavailable.");
+
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            answerText.textContent += decoder.decode(value, { stream: true });
+            messages.scrollTop = messages.scrollHeight;
+          }
+          answerText.textContent += decoder.decode();
+          renderResponse(answer, answerText.textContent);
+          setStatus("Ready", true);
+        } catch (error) {
+          answerText.textContent += `${answerText.textContent ? "\n\n" : ""}${error.message}`;
+          setStatus("Request failed", false);
+        } finally {
+          clearInterval(activityTimer);
+          activity.remove();
+          sendButton.disabled = false;
+          queryInput.focus();
+        }
+      });
+    </script>
+  </body>
+</html>

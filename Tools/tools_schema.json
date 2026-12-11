@@ -1,0 +1,60 @@
+[
+  {
+    "type": "function",
+    "function": {
+      "name": "retrieve_client_documents",
+      "description": "Search the active client's ingested business documents for information relevant to the user's question. Use this for client-specific facts and document questions.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "A concise semantic search query for the relevant client documents."
+          }
+        },
+        "required": ["query"],
+        "additionalProperties": false
+      }
+    },
+    "handler": {
+      "module": "Tools.Document_search",
+      "function": "get_context",
+      "context_arguments": ["client_id", "schema_name"],
+      "status": "retrieving_info"
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "internet_search",
+      "description": "Search the public internet for current information. Use this for up-to-date facts or when the user explicitly asks for a web search. Results include titles, URLs, and excerpts.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "A concise search query describing the information needed."
+          },
+          "num_results": {
+            "type": "integer",
+            "description": "Maximum number of search results to return.",
+            "minimum": 1,
+            "maximum": 10,
+            "default": 5
+          },
+          "default_domains": {
+            "type": "boolean",
+            "description": "When true, restrict results to the tool's configured technology and business domains. Set false to search across the web.",
+            "default": true
+          }
+        },
+        "required": ["query"],
+        "additionalProperties": false
+      }
+    },
+    "handler": {
+      "module": "Tools.Internet_search",
+      "function": "search"
+    }
+  }
+]
