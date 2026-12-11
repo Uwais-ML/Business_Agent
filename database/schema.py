@@ -69,6 +69,8 @@ def ensure_schema(
     chunks_table = config["chunks"]["table"]
     vectors_table = config["vectors"]["table"]
     memories_table = config["memories"]["table"]
+    users_table = config["users"]["table"]
+    client_users_table = config["client_users"]["table"]
     vector_dimensions = config["vectors"]["dimensions"]
 
     # Create the schema itself, using the connection's identifier quoting.
@@ -164,7 +166,34 @@ def ensure_schema(
     )
     connection.execute(
         f"""
+        CREATE TABLE IF NOT EXISTS {schema_name}.{users_table} (
+            id TEXT PRIMARY KEY,
+            email TEXT NOT NULL UNIQUE,
+            password_hash TEXT NOT NULL,
+            role TEXT NOT NULL CHECK (role IN ('admin', 'user')),
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+        """
+    )
+    connection.execute(
+        f"""
+        CREATE TABLE IF NOT EXISTS {schema_name}.{client_users_table} (
+            client_id TEXT NOT NULL REFERENCES {schema_name}.{clients_table}(id) ON DELETE CASCADE,
+            user_id TEXT NOT NULL REFERENCES {schema_name}.{users_table}(id) ON DELETE CASCADE,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            PRIMARY KEY (client_id, user_id)
+        )
+        """
+    )
+    connection.execute(
+        f"""
         CREATE INDEX IF NOT EXISTS {memories_table}_client_id_idx
         ON {schema_name}.{memories_table} (client_id)
+        """
+    )
+    connection.execute(
+        f"""
+        CREATE INDEX IF NOT EXISTS {client_users_table}_user_id_idx
+        ON {schema_name}.{client_users_table} (user_id)
         """
     )

@@ -13,6 +13,12 @@
   "memories": {
     "table": "memories"
   },
+  "users": {
+    "table": "users"
+  },
+  "client_users": {
+    "table": "client_users"
+  },
   "chunks": {
     "table": "chunks"
   },

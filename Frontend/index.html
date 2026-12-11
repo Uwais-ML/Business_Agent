@@ -76,6 +76,32 @@
         align-items: center;
         gap: 10px;
       }
+      .account-email { color: #77736d; font-size: 12px; }
+      .sign-out-button { padding: 8px 10px; color: #6d675f; background: #f2f0eb; font-size: 12px; }
+      .sign-out-button:hover { background: #e8e5df; }
+      .auth-overlay {
+        position: fixed;
+        z-index: 50;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        padding: 20px;
+        background: #211b1666;
+      }
+      .auth-overlay[hidden] { display: none; }
+      .auth-card {
+        width: min(390px, 100%);
+        padding: 28px;
+        border: 1px solid #e8e5df;
+        border-radius: 18px;
+        background: #fff;
+        box-shadow: 0 22px 65px #382e2030;
+      }
+      .auth-card h2 { margin: 0; font-size: 20px; letter-spacing: -0.03em; }
+      .auth-card p { margin: 8px 0 20px; color: #77736d; font-size: 13px; line-height: 1.5; }
+      .auth-form { display: grid; gap: 14px; }
+      .auth-form button { padding: 11px 14px; }
+      .auth-feedback { min-height: 18px; margin: 0 !important; color: #9c4e44 !important; }
 
       label { display: grid; flex: 1; gap: 6px; color: #77736d; font-size: 12px; }
       input, textarea {
@@ -372,6 +398,8 @@
           </div>
         </div>
         <div class="header-actions">
+          <span class="account-email" id="account-email"></span>
+          <button type="button" class="sign-out-button" id="sign-out-button">Sign out</button>
           <button
             type="button"
             class="manage-button"
@@ -400,6 +428,25 @@
         <button type="submit" id="send-button" disabled>Send</button>
       </form>
     </main>
+
+    <section class="auth-overlay" id="auth-overlay" hidden>
+      <form class="auth-card auth-form" id="login-form">
+        <div>
+          <h2>Sign in</h2>
+          <p>Use an account created by your administrator to access business data.</p>
+        </div>
+        <label for="login-email">
+          Email
+          <input id="login-email" name="email" type="email" autocomplete="username" required>
+        </label>
+        <label for="login-password">
+          Password
+          <input id="login-password" name="password" type="password" autocomplete="current-password" required>
+        </label>
+        <button type="submit" id="login-button">Sign in</button>
+        <p class="auth-feedback" id="login-feedback" role="status" aria-live="polite"></p>
+      </form>
+    </section>
 
     <div class="management-backdrop" id="management-backdrop" hidden></div>
     <aside
@@ -468,6 +515,38 @@
     </aside>
 
     <script>
+      const authOverlay = document.querySelector("#auth-overlay");
+      const loginForm = document.querySelector("#login-form");
+      const loginButton = document.querySelector("#login-button");
+      const loginFeedback = document.querySelector("#login-feedback");
+      const loginPassword = document.querySelector("#login-password");
+      const signOutButton = document.querySelector("#sign-out-button");
+      const accountEmail = document.querySelector("#account-email");
+      let accessToken = sessionStorage.getItem("business-assistant-token") || "";
+      let currentUser = null;
+
+      async function apiFetch(url, options = {}) {
+        const headers = new Headers(options.headers || {});
+        if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
+        const response = await fetch(url, { ...options, headers });
+        if (response.status === 401 && accessToken) {
+          showLogin("Your session has expired. Sign in again.");
+        }
+        return response;
+      }
+
+      function showLogin(message = "") {
+        accessToken = "";
+        currentUser = null;
+        sessionStorage.removeItem("business-assistant-token");
+        accountEmail.textContent = "";
+        deselectClient(true);
+        clientList.replaceChildren();
+        clientListMessage.textContent = "";
+        authOverlay.hidden = false;
+        loginFeedback.textContent = message;
+      }
+
       const manageButton = document.querySelector("#manage-button");
       const managementSidebar = document.querySelector("#management-sidebar");
       const managementBackdrop = document.querySelector("#management-backdrop");
@@ -749,7 +828,7 @@
       async function renderMarkdownDrafts(answer, runId, clientId) {
         try {
           const params = new URLSearchParams({ run_id: runId, client_id: clientId });
-          const response = await fetch(`/markdown-drafts?${params}`);
+          const response = await apiFetch(`/markdown-drafts?${params}`);
           if (!response.ok) await responseError(response);
           const { drafts } = await response.json();
           if (!Array.isArray(drafts) || drafts.length === 0) return;
@@ -792,7 +871,7 @@
                   run_id: runId,
                   client_id: clientId,
                 });
-                const detailsResponse = await fetch(
+                const detailsResponse = await apiFetch(
                   `/markdown-drafts/${encodeURIComponent(draft.draft_id)}?${detailsParams}`,
                 );
                 if (!detailsResponse.ok) await responseError(detailsResponse);
@@ -814,7 +893,7 @@
               )) return;
               saveButton.disabled = true;
               try {
-                const saveResponse = await fetch(
+                const saveResponse = await apiFetch(
                   `/markdown-drafts/${encodeURIComponent(draft.draft_id)}/save`,
                   {
                     method: "POST",
@@ -944,14 +1023,16 @@
           selectButton.setAttribute("aria-pressed", String(clientId === activeClient));
           selectButton.addEventListener("click", () => selectClient(clientId));
 
-          const deleteButton = document.createElement("button");
-          deleteButton.type = "button";
-          deleteButton.className = "client-delete-button";
-          deleteButton.textContent = "Delete";
-          deleteButton.setAttribute("aria-label", `Delete client ${clientId}`);
-          deleteButton.addEventListener("click", () => deleteClient(clientId));
-
-          item.append(selectButton, deleteButton);
+          item.append(selectButton);
+          if (currentUser?.role === "admin") {
+            const deleteButton = document.createElement("button");
+            deleteButton.type = "button";
+            deleteButton.className = "client-delete-button";
+            deleteButton.textContent = "Delete";
+            deleteButton.setAttribute("aria-label", `Delete client ${clientId}`);
+            deleteButton.addEventListener("click", () => deleteClient(clientId));
+            item.append(deleteButton);
+          }
           clientList.append(item);
         });
         clientListMessage.textContent = clients.length ? "" : "No clients yet.";
@@ -994,7 +1075,7 @@
 
       async function refreshClients() {
         clientListMessage.textContent = "Loading clients...";
-        const response = await fetch("/clients");
+        const response = await apiFetch("/clients");
         if (!response.ok) await responseError(response);
         const { clients } = await response.json();
         if (!Array.isArray(clients)) throw new Error("Invalid client list response.");
@@ -1022,7 +1103,7 @@
 
         documentListMessage.textContent = "Loading documents...";
         const params = new URLSearchParams({ client_id: activeClient });
-        const response = await fetch(`/documents?${params}`);
+        const response = await apiFetch(`/documents?${params}`);
         if (!response.ok) await responseError(response);
         const { documents } = await response.json();
         if (!Array.isArray(documents)) throw new Error("Invalid document list response.");
@@ -1038,7 +1119,7 @@
 
         clientListMessage.textContent = `Deleting ${clientId}...`;
         try {
-          const response = await fetch(`/clients/${encodeURIComponent(clientId)}`, {
+          const response = await apiFetch(`/clients/${encodeURIComponent(clientId)}`, {
             method: "DELETE",
           });
           if (!response.ok) await responseError(response);
@@ -1067,7 +1148,7 @@
             client_id: activeClient,
             document_id: documentInfo.document_id,
           });
-          const response = await fetch(`/documents?${params}`, { method: "DELETE" });
+          const response = await apiFetch(`/documents?${params}`, { method: "DELETE" });
           if (!response.ok) await responseError(response);
         } catch (error) {
           documentListMessage.textContent = `Could not delete document: ${error.message}`;
@@ -1101,10 +1182,6 @@
         });
       });
 
-      refreshClients().catch((error) => {
-        clientListMessage.textContent = `Could not load clients: ${error.message}`;
-      });
-
       clientForm.addEventListener("submit", async (event) => {
         event.preventDefault();
         const clientId = clientInput.value.trim();
@@ -1113,7 +1190,7 @@
         connectButton.disabled = true;
         setStatus("Connecting...", false);
         try {
-          const response = await fetch("/add_client", {
+          const response = await apiFetch("/add_client", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ client_id: clientId, client_name: clientId }),
@@ -1139,7 +1216,7 @@
         try {
           const formData = new FormData(uploadForm);
           formData.set("client_id", activeClient);
-          const response = await fetch("/add_document", {
+          const response = await apiFetch("/add_document", {
             method: "POST",
             body: formData,
           });
@@ -1177,7 +1254,7 @@
 
         const updateActivity = async () => {
           try {
-            const response = await fetch(`/llm/status?run_id=${encodeURIComponent(runId)}`);
+            const response = await apiFetch(`/llm/status?run_id=${encodeURIComponent(runId)}`);
             if (response.ok) {
               const { status: current, steps = [] } = await response.json();
               runSteps = steps;
@@ -1192,7 +1269,7 @@
         let activityTimer;
 
         try {
-          const response = await fetch("/llm/stream", {
+          const response = await apiFetch("/llm/stream", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ client_id: activeClient, query, run_id: runId }),
@@ -1234,6 +1311,62 @@
           queryInput.focus();
         }
       });
+
+      loginForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        loginButton.disabled = true;
+        loginFeedback.textContent = "";
+        try {
+          const response = await fetch("/auth/token", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              email: document.querySelector("#login-email").value,
+              password: loginPassword.value,
+            }),
+          });
+          if (!response.ok) await responseError(response);
+          const token = await response.json();
+          accessToken = token.access_token;
+          sessionStorage.setItem("business-assistant-token", accessToken);
+
+          const userResponse = await apiFetch("/auth/me");
+          if (!userResponse.ok) await responseError(userResponse);
+          currentUser = await userResponse.json();
+          accountEmail.textContent = currentUser.email;
+          authOverlay.hidden = true;
+          loginPassword.value = "";
+          await refreshClients();
+        } catch (error) {
+          loginFeedback.textContent = error.message;
+        } finally {
+          loginButton.disabled = false;
+        }
+      });
+
+      signOutButton.addEventListener("click", () => showLogin("You have signed out."));
+
+      async function restoreSession() {
+        if (!accessToken) {
+          showLogin();
+          return;
+        }
+        try {
+          const response = await apiFetch("/auth/me");
+          if (!response.ok) {
+            showLogin("Your session has expired. Sign in again.");
+            return;
+          }
+          currentUser = await response.json();
+          accountEmail.textContent = currentUser.email;
+          authOverlay.hidden = true;
+          await refreshClients();
+        } catch (error) {
+          showLogin(`Could not restore your session: ${error.message}`);
+        }
+      }
+
+      restoreSession();
     </script>
   </body>
 </html>

@@ -37,21 +37,52 @@ The original uploaded file is temporary; the extracted text, chunks, and embeddi
    ```
 
 3. Copy `.env.example` to `.env` and fill in the values. Use your Groq key for `OPENAI_API_KEY` and a separate OpenRouter key for `OPENAI_EMBEDDING_API_KEY`; `TAVILY_API_KEY` is only needed for web search. Keep `MEMORY_SIMILARITY_THRESHOLD` between `0.6` and `0.7`. Never commit `.env`.
-4. Start the API (which also serves the separate frontend folder):
+4. Set `JWT_SECRET_KEY` to a unique secret of at least 32 bytes (for example, generate one with `openssl rand -hex 32`). Set `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` to the initial administrator credentials. The password must be at least 12 bytes and no more than 72 bytes.
+5. Create the initial administrator and database tables:
+
+   ```sh
+   python -m Security.bootstrap_admin
+   ```
+
+   This is a one-time operation. It will not overwrite an existing account.
+6. Start the API (which also serves the separate frontend folder):
 
    ```sh
    uvicorn Backend.app:app --reload
    ```
 
-5. Open <http://127.0.0.1:8000>.
+7. Open <http://127.0.0.1:8000>.
 
 The database schema and required tables are initialized by the application when it first connects. The PostgreSQL user must have permission to create the schema objects and the pgvector extension.
 
+## Authentication and access
+
+- All API routes except `POST /auth/token` require a signed JWT bearer token. The browser signs in with an administrator-created account and keeps the token in session storage.
+- The initial administrator is bootstrapped from `.env`. Administrators create standard accounts with `POST /auth/users`; provide `email`, a password, and optional existing `client_ids`. For example:
+
+  ```json
+  {
+    "email": "staff@example.com",
+    "password": "a-long-unique-password",
+    "client_ids": ["client-123"]
+  }
+  ```
+
+- Administrators can grant another client later with `POST /auth/users/{user_id}/clients` and `{"client_id": "client-456"}`, or revoke that assignment with `DELETE /auth/users/{user_id}/clients/{client_id}`. Standard users can create clients; a new client is assigned only to its creator. Users can access only assigned clients, while administrators can access all clients. Deleting a client is administrator-only.
+- Passwords are hashed with bcrypt. JWTs expire after `JWT_ACCESS_TOKEN_MINUTES` (60 by default); rotating `JWT_SECRET_KEY` invalidates existing tokens.
+- The app limits requests by connecting IP: 60/minute for regular API routes, 10/minute for chat, and 5/minute for login. `RATE_LIMIT_STORAGE_URI=memory://` is suitable only for a single process. Set it to a Redis URL for shared limits across workers/instances; the Redis client dependency is included.
+- Application rate limits are not protection against volumetric DDoS. Put the service behind a CDN/WAF or hosting provider's network-level DDoS protection. When behind a proxy, configure Uvicorn to trust forwarded headers only from that proxy; do not trust arbitrary client-supplied forwarding headers.
+
 ## API
 
-- `POST /add_client` — JSON body with `client_id` and `client_name`.
-- `GET /clients` — list previously created clients.
-- `DELETE /clients/{client_id}` — permanently delete the client and its documents, chunks, vectors, archived memories, and in-memory chat history.
+- `POST /auth/token` — JSON body with `email` and `password`; returns a bearer token.
+- `GET /auth/me` — current account identity and role.
+- `POST /auth/users` — administrator-only account creation with optional existing `client_ids`.
+- `POST /auth/users/{user_id}/clients` — administrator-only client access assignment.
+- `DELETE /auth/users/{user_id}/clients/{client_id}` — administrator-only client access revocation.
+- `POST /add_client` — create a client (assigned to the current user) or select a client the user already has access to; JSON body with `client_id` and `client_name`.
+- `GET /clients` — list clients assigned to the current account (administrators see all clients).
+- `DELETE /clients/{client_id}` — administrator-only permanent deletion of the client and its documents, chunks, vectors, archived memories, and in-memory chat history.
 - `GET /documents?client_id=...` — list a client's documents.
 - `DELETE /documents?client_id=...&document_id=...` — permanently delete one document and its indexed content.
 - `POST /add_document` — multipart form fields `client_id`, `document_name`, `document_id`, and `file`. The client must exist first; the loader expects UTF-8 text or Markdown.

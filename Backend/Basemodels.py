@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class AddClientRequest(BaseModel):
@@ -32,3 +32,18 @@ class LLMRequest(BaseModel):
 class SaveMarkdownDraftRequest(BaseModel):
     client_id: str
     run_id: UUID
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+class CreateUserRequest(BaseModel):
+    email: str
+    password: str
+    client_ids: list[str] = Field(default_factory=list)
+
+
+class AssignClientRequest(BaseModel):
+    client_id: str

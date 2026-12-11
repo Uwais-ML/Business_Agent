@@ -12,6 +12,7 @@ to be used after schema.ensure_schema has run.
 from __future__ import annotations
 
 from typing import Any, Optional
+from uuid import uuid4
 
 from psycopg import Connection
 
@@ -97,6 +98,190 @@ class PostgresUserOp:
                     """
                 )
                 return [row[0] for row in cursor.fetchall()]
+
+    def create_client_for_user(
+        self,
+        client_id: str,
+        user_id: str,
+        role: str,
+    ) -> bool:
+        """Create a client or confirm the caller already has access to it."""
+        clients_table = self.config["clients"]["table"]
+        client_users_table = self.config["client_users"]["table"]
+        with self._get_connection() as connection:
+            self._ensure_schema(connection)
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    f"""
+                    INSERT INTO {self.schema_name}.{clients_table} (id)
+                    VALUES (%s)
+                    ON CONFLICT (id) DO NOTHING
+                    RETURNING id
+                    """,
+                    (client_id,),
+                )
+                created = cursor.fetchone() is not None
+                if created and role != "admin":
+                    cursor.execute(
+                        f"""
+                        INSERT INTO {self.schema_name}.{client_users_table}
+                            (client_id, user_id)
+                        VALUES (%s, %s)
+                        """,
+                        (client_id, user_id),
+                    )
+                    return True
+
+                if role == "admin":
+                    return True
+
+                cursor.execute(
+                    f"""
+                    SELECT 1
+                    FROM {self.schema_name}.{client_users_table}
+                    WHERE client_id = %s AND user_id = %s
+                    """,
+                    (client_id, user_id),
+                )
+                return cursor.fetchone() is not None
+
+    def list_clients_for_user(self, user_id: str, role: str) -> list[str]:
+        if role == "admin":
+            return self.list_clients()
+
+        with self._get_connection() as connection:
+            self._ensure_schema(connection)
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    f"""
+                    SELECT clients.id
+                    FROM {self.schema_name}.{self.config['clients']['table']} AS clients
+                    JOIN {self.schema_name}.{self.config['client_users']['table']} AS access
+                      ON access.client_id = clients.id
+                    WHERE access.user_id = %s
+                    ORDER BY clients.created_at DESC, clients.id
+                    """,
+                    (user_id,),
+                )
+                return [row[0] for row in cursor.fetchall()]
+
+    def user_can_access_client(self, user_id: str, client_id: str) -> bool:
+        with self._get_connection() as connection:
+            self._ensure_schema(connection)
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    f"""
+                    SELECT 1
+                    FROM {self.schema_name}.{self.config['client_users']['table']}
+                    WHERE user_id = %s AND client_id = %s
+                    """,
+                    (user_id, client_id),
+                )
+                return cursor.fetchone() is not None
+
+    def get_user_by_email(self, email: str) -> dict[str, str] | None:
+        with self._get_connection() as connection:
+            self._ensure_schema(connection)
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    f"""
+                    SELECT id, email, password_hash, role
+                    FROM {self.schema_name}.{self.config['users']['table']}
+                    WHERE email = %s
+                    """,
+                    (email,),
+                )
+                row = cursor.fetchone()
+                if row is None:
+                    return None
+                return {
+                    "id": row[0],
+                    "email": row[1],
+                    "password_hash": row[2],
+                    "role": row[3],
+                }
+
+    def get_user_by_id(self, user_id: str) -> dict[str, str] | None:
+        with self._get_connection() as connection:
+            self._ensure_schema(connection)
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    f"""
+                    SELECT id, email, role
+                    FROM {self.schema_name}.{self.config['users']['table']}
+                    WHERE id = %s
+                    """,
+                    (user_id,),
+                )
+                row = cursor.fetchone()
+                if row is None:
+                    return None
+                return {"id": row[0], "email": row[1], "role": row[2]}
+
+    def create_user(
+        self,
+        email: str,
+        password_hash: str,
+        role: str,
+        client_ids: list[str] | tuple[str, ...] = (),
+    ) -> str:
+        user_id = str(uuid4())
+        users_table = self.config["users"]["table"]
+        client_users_table = self.config["client_users"]["table"]
+        with self._get_connection() as connection:
+            self._ensure_schema(connection)
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    f"""
+                    INSERT INTO {self.schema_name}.{users_table}
+                        (id, email, password_hash, role)
+                    VALUES (%s, %s, %s, %s)
+                    """,
+                    (user_id, email, password_hash, role),
+                )
+                for client_id in dict.fromkeys(client_ids):
+                    cursor.execute(
+                        f"""
+                        INSERT INTO {self.schema_name}.{client_users_table}
+                            (client_id, user_id)
+                        SELECT id, %s
+                        FROM {self.schema_name}.{self.config['clients']['table']}
+                        WHERE id = %s
+                        """,
+                        (user_id, client_id),
+                    )
+                    if cursor.rowcount == 0:
+                        raise ValueError(f"Client does not exist: {client_id}")
+        return user_id
+
+    def assign_client_to_user(self, user_id: str, client_id: str) -> bool:
+        with self._get_connection() as connection:
+            self._ensure_schema(connection)
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    f"""
+                    INSERT INTO {self.schema_name}.{self.config['client_users']['table']}
+                        (client_id, user_id)
+                    SELECT clients.id, users.id
+                    FROM {self.schema_name}.{self.config['clients']['table']} AS clients
+                    CROSS JOIN {self.schema_name}.{self.config['users']['table']} AS users
+                    WHERE clients.id = %s AND users.id = %s
+                    ON CONFLICT (client_id, user_id) DO NOTHING
+                    """,
+                    (client_id, user_id),
+                )
+                return cursor.rowcount > 0
+
+    def remove_client_from_user(self, user_id: str, client_id: str) -> None:
+        with self._get_connection() as connection:
+            self._ensure_schema(connection)
+            connection.execute(
+                f"""
+                DELETE FROM {self.schema_name}.{self.config['client_users']['table']}
+                WHERE user_id = %s AND client_id = %s
+                """,
+                (user_id, client_id),
+            )
 
     # ------------------------------------------------------------------
     # Documents
