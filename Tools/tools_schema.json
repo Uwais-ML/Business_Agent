@@ -54,7 +54,38 @@
     },
     "handler": {
       "module": "Tools.Internet_search",
-      "function": "search"
+      "function": "search",
+      "status": "searching_web"
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+    "name": "write_markdown_draft",
+    "description": "Create a Markdown file draft for the active client. The draft remains in memory and is not saved to client documents or RAG unless the user explicitly approves saving it.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "A concise title for the Markdown file.",
+          "maxLength": 120
+        },
+        "content": {
+          "type": "string",
+          "description": "The complete Markdown document content.",
+          "maxLength": 150000
+        }
+      },
+      "required": ["title", "content"],
+      "additionalProperties": false
+    }
+    },
+    "handler": {
+    "module": "Tools.Markdown_writer",
+    "function": "create_draft",
+    "context_arguments": ["client_id", "run_id"],
+    "status": "drafting_markdown"
     }
   }
 ]

@@ -1,4 +1,8 @@
+from uuid import UUID
+
 from pydantic import BaseModel
+
+
 class AddClientRequest(BaseModel):
     client_id:str
     client_name:str
@@ -9,13 +13,22 @@ class AddDocumentRequest(BaseModel):
     document_name:str
     document_id:str
 
+
 class DeleteDocumentRequest(BaseModel):
     client_id:str
     document_id:str
 
+
 class DeleteClientRequest(BaseModel):
     client_id:str
+
 
 class LLMRequest(BaseModel):
     client_id:str
     query:str
+    run_id: UUID | None = None
+
+
+class SaveMarkdownDraftRequest(BaseModel):
+    client_id: str
+    run_id: UUID

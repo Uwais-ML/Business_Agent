@@ -1,7 +1,10 @@
 import logging
 import os
 import tempfile
+import time
+from dataclasses import dataclass
 from pathlib import Path
+from uuid import UUID, uuid4
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
@@ -10,14 +13,42 @@ from starlette.concurrency import run_in_threadpool
 from dotenv import load_dotenv
 
 from Agent.Agent import Agent
-from Backend.Basemodels import AddClientRequest, LLMRequest
+from Backend.Basemodels import (
+    AddClientRequest,
+    LLMRequest,
+    SaveMarkdownDraftRequest,
+)
 from RAG.Chunking import Chunking
+from RAG.Retrieval import AgentStatus
+from Tools.Markdown_writer import get_draft, list_drafts, mark_draft_saved
 from database.userop import PostgresUserOp
 
 load_dotenv()
 app = FastAPI()
 logger = logging.getLogger(__name__)
 agents = {}
+RUN_STATUS_TTL_SECONDS = 60 * 60
+
+
+@dataclass
+class RunStatus:
+    client_id: str
+    status: AgentStatus
+    created_at: float
+
+
+run_statuses: dict[str, RunStatus] = {}
+
+
+def prune_run_statuses() -> None:
+    cutoff = time.monotonic() - RUN_STATUS_TTL_SECONDS
+    expired_ids = [
+        run_id
+        for run_id, run in run_statuses.items()
+        if run.created_at < cutoff
+    ]
+    for run_id in expired_ids:
+        del run_statuses[run_id]
 
 
 def get_user_op() -> PostgresUserOp:
@@ -159,16 +190,136 @@ async def llm_stream(request: LLMRequest):
     if client_id not in agents:
         agents[client_id] = Agent(client_id)
     agent = agents[client_id]
+
+    prune_run_statuses()
+    run_id = str(request.run_id or uuid4())
+    run_status = AgentStatus()
+    run_status.update("thinking")
+    run_statuses[run_id] = RunStatus(
+        client_id=client_id,
+        status=run_status,
+        created_at=time.monotonic(),
+    )
+
+    async def stream_response():
+        try:
+            async for chunk in agent.LLM_agent(
+                query,
+                status=run_status,
+                run_id=run_id,
+            ):
+                yield chunk
+        except Exception:
+            run_status.update("error")
+            raise
+
     return StreamingResponse(
-        agent.LLM_agent(query),
+        stream_response(),
         media_type="text/plain",
+        headers={"X-Run-ID": run_id},
     )
 
 
 @app.get("/llm/status")
-async def llm_status(client_id: str):
+async def llm_status(
+    run_id: UUID | None = None,
+    client_id: str | None = None,
+):
+    prune_run_statuses()
+    if run_id is not None:
+        run = run_statuses.get(str(run_id))
+        if run is None:
+            return {"status": "idle", "steps": []}
+        return {
+            "status": run.status.current_status,
+            "steps": run.status.history,
+        }
+
+    if client_id is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Provide run_id or client_id.",
+        )
     agent = agents.get(client_id)
-    return {"status": agent.status.current_status if agent else "idle"}
+    return {
+        "status": agent.status.current_status if agent else "idle",
+        "steps": agent.status.history if agent else [],
+    }
+
+
+@app.get("/markdown-drafts")
+async def get_markdown_drafts(run_id: UUID, client_id: str):
+    return {"drafts": list_drafts(str(run_id), client_id)}
+
+
+@app.get("/markdown-drafts/{draft_id}")
+async def get_markdown_draft(
+    draft_id: UUID,
+    run_id: UUID,
+    client_id: str,
+):
+    draft = get_draft(str(draft_id), str(run_id), client_id)
+    if draft is None:
+        raise HTTPException(status_code=404, detail="Markdown draft not found.")
+    return {
+        "draft_id": draft.draft_id,
+        "title": draft.title,
+        "filename": draft.filename,
+        "content": draft.content,
+        "saved": draft.saved_document_id is not None,
+    }
+
+
+@app.post("/markdown-drafts/{draft_id}/save")
+async def save_markdown_draft(
+    draft_id: UUID,
+    request: SaveMarkdownDraftRequest,
+):
+    draft_id_value = str(draft_id)
+    run_id_value = str(request.run_id)
+    draft = get_draft(draft_id_value, run_id_value, request.client_id)
+    if draft is None:
+        raise HTTPException(status_code=404, detail="Markdown draft not found.")
+
+    document_id = f"assistant-draft-{draft_id_value}"
+    if draft.saved_document_id:
+        return {
+            "message": "Markdown draft is already saved.",
+            "document_id": draft.saved_document_id,
+        }
+
+    user_op = get_user_op()
+    if not await run_in_threadpool(user_op.client_exists, request.client_id):
+        raise HTTPException(status_code=404, detail="Client does not exist.")
+
+    with tempfile.TemporaryDirectory(prefix="business-agent-draft-") as temp_dir:
+        file_path = Path(temp_dir) / draft.filename
+        file_path.write_text(draft.content, encoding="utf-8")
+        chunker = Chunking(user_op.database_url)
+        await run_in_threadpool(
+            chunker.add_documents,
+            request.client_id,
+            [str(file_path)],
+            document_ids=[document_id],
+            document_names=[draft.filename],
+        )
+
+    saved_draft = mark_draft_saved(
+        draft_id_value,
+        run_id_value,
+        request.client_id,
+        document_id,
+    )
+    if saved_draft is None:
+        raise HTTPException(
+            status_code=500,
+            detail="Markdown draft expired before it could be marked saved.",
+        )
+    return {
+        "message": "Markdown draft saved and indexed for this client.",
+        "document_id": document_id,
+        "filename": draft.filename,
+    }
 
 
 app.mount(

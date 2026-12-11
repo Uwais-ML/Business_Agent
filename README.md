@@ -18,10 +18,12 @@ A FastAPI business assistant with streamed GPT-OSS 20B responses through Groq, p
 - Ingest UTF-8 text and Markdown files, split them into parent and child chunks, create 1536-dimensional embeddings through OpenRouter, and store them in PostgreSQL with pgvector.
 - Search the active client's documents before answering each message and ground client-specific facts in the retrieved content.
 - Search the web with Tavily when the assistant decides current public information is needed.
-- Show progress such as document retrieval, web search, and response generation in the frontend.
+- Allow up to four tool calls per response, including multiple independent tools in one model turn.
+- Show a per-request action trail for document retrieval, web search, Markdown drafting, and response generation.
+- Create Markdown drafts in memory; save and index one for a client only after the user explicitly approves.
 - Render assistant Markdown headings, lists, emphasis, links, tables, and `<br>` line breaks safely.
 
-The original uploaded file is temporary; the extracted text, chunks, and embeddings are stored in the database. The latest conversation turns are in memory and are lost when the server restarts; archived turns persist in PostgreSQL and can be recalled for the same client when semantically relevant.
+The original uploaded file is temporary; the extracted text, chunks, and embeddings are stored in the database. The latest conversation turns and unsaved Markdown drafts are in memory and are lost when the server restarts; archived turns persist in PostgreSQL and can be recalled for the same client when semantically relevant. Unsaved Markdown drafts expire after one hour.
 
 ## Setup
 
@@ -53,8 +55,11 @@ The database schema and required tables are initialized by the application when 
 - `GET /documents?client_id=...` — list a client's documents.
 - `DELETE /documents?client_id=...&document_id=...` — permanently delete one document and its indexed content.
 - `POST /add_document` — multipart form fields `client_id`, `document_name`, `document_id`, and `file`. The client must exist first; the loader expects UTF-8 text or Markdown.
-- `POST /llm/stream` — JSON body with `client_id` and `query`; returns a streamed plain-text response.
-- `GET /llm/status?client_id=...` — current activity for the client's agent.
+- `POST /llm/stream` — JSON body with `client_id`, `query`, and optional UUID `run_id`; returns a streamed plain-text response and `X-Run-ID`.
+- `GET /llm/status?run_id=...` — current status and action steps for one request. `client_id` remains supported for legacy status polling.
+- `GET /markdown-drafts?run_id=...&client_id=...` — list in-memory Markdown drafts created during a request.
+- `GET /markdown-drafts/{draft_id}?run_id=...&client_id=...` — preview one draft.
+- `POST /markdown-drafts/{draft_id}/save` — save and index a draft after explicit user approval; JSON body contains `client_id` and `run_id`.
 - `GET /` — browser chat interface.
 
 The sidebar's “Use client” action creates the client if it does not already exist.

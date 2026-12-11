@@ -302,6 +302,37 @@
         animation: spin 0.8s linear infinite;
         content: "";
       }
+      .action-trail {
+        display: grid;
+        gap: 4px;
+        margin: 8px 0 0;
+        padding-left: 18px;
+        color: #817a70;
+        font-size: 11px;
+        white-space: normal;
+      }
+      .markdown-draft {
+        margin-top: 12px;
+        padding: 11px;
+        border: 1px solid #e8e5df;
+        border-radius: 10px;
+        background: #fff;
+        white-space: normal;
+      }
+      .markdown-draft-title { margin: 0; font-size: 12px; overflow-wrap: anywhere; }
+      .markdown-draft-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 9px; }
+      .markdown-draft-actions button { padding: 7px 9px; font-size: 11px; }
+      .markdown-draft-feedback { margin: 8px 0 0; color: #817a70; font-size: 11px; }
+      .markdown-draft-preview {
+        max-height: 260px;
+        margin: 9px 0 0;
+        padding: 9px;
+        overflow: auto;
+        border-radius: 7px;
+        background: #f6f4f0;
+        font-size: 11px;
+        white-space: pre-wrap;
+      }
       @keyframes spin { to { transform: rotate(360deg); } }
       @media (prefers-reduced-motion: reduce) {
         *, *::before, *::after { animation-duration: 0.01ms !important; }
@@ -677,13 +708,147 @@
 
       function describeStatus(value) {
         if (value === "retrieving_info") return "Looking through your documents";
-        if (value.startsWith("running_tool:internet_search")) return "Searching the web";
+        if (value === "searching_web") return "Searching the web";
+        if (value === "drafting_markdown") return "Drafting a Markdown file";
         if (value.startsWith("running_tool:")) return "Working with a tool";
         if (value === "streaming_response") return "Writing a response";
         if (value === "finalizing_response") return "Putting it together";
+        if (value.startsWith("completed_tool:")) return "Updating the response";
         if (value === "completed" || value === "idle") return "Ready";
         if (value === "error") return "Something went wrong";
         return "Thinking";
+      }
+
+      function describeAction(value) {
+        if (value === "retrieving_info") return "Searching client documents";
+        if (value === "searching_web") return "Searching the web";
+        if (value === "drafting_markdown") return "Creating a Markdown draft in memory";
+        if (value === "streaming_response") return "Writing the response";
+        if (value === "completed") return "Finished";
+        if (value === "error") return "A request step failed";
+        if (value === "completed_tool:retrieve_client_documents") return "Searched client documents";
+        if (value === "completed_tool:internet_search") return "Finished web search";
+        if (value === "completed_tool:write_markdown_draft") return "Created an in-memory Markdown draft";
+        return "";
+      }
+
+      function renderActionTrail(element, steps) {
+        const actions = [];
+        steps.forEach((step) => {
+          const label = describeAction(step);
+          if (label && actions[actions.length - 1] !== label) actions.push(label);
+        });
+        element.replaceChildren(...actions.map((label) => {
+          const item = document.createElement("li");
+          item.textContent = label;
+          return item;
+        }));
+        element.hidden = actions.length === 0;
+      }
+
+      async function renderMarkdownDrafts(answer, runId, clientId) {
+        try {
+          const params = new URLSearchParams({ run_id: runId, client_id: clientId });
+          const response = await fetch(`/markdown-drafts?${params}`);
+          if (!response.ok) await responseError(response);
+          const { drafts } = await response.json();
+          if (!Array.isArray(drafts) || drafts.length === 0) return;
+
+          drafts.forEach((draft) => {
+            const card = document.createElement("section");
+            card.className = "markdown-draft";
+            const title = document.createElement("h3");
+            title.className = "markdown-draft-title";
+            title.textContent = draft.saved
+              ? `${draft.filename} (saved and indexed)`
+              : `${draft.filename} (held in memory; not saved)`;
+
+            const actions = document.createElement("div");
+            actions.className = "markdown-draft-actions";
+            const previewButton = document.createElement("button");
+            previewButton.type = "button";
+            previewButton.textContent = "Preview";
+            const saveButton = document.createElement("button");
+            saveButton.type = "button";
+            saveButton.textContent = draft.saved
+              ? "Saved to documents"
+              : "Save to client documents";
+            saveButton.disabled = Boolean(draft.saved);
+            const feedback = document.createElement("p");
+            feedback.className = "markdown-draft-feedback";
+            const preview = document.createElement("pre");
+            preview.className = "markdown-draft-preview";
+            preview.hidden = true;
+
+            previewButton.addEventListener("click", async () => {
+              if (!preview.hidden) {
+                preview.hidden = true;
+                previewButton.textContent = "Preview";
+                return;
+              }
+              previewButton.disabled = true;
+              try {
+                const detailsParams = new URLSearchParams({
+                  run_id: runId,
+                  client_id: clientId,
+                });
+                const detailsResponse = await fetch(
+                  `/markdown-drafts/${encodeURIComponent(draft.draft_id)}?${detailsParams}`,
+                );
+                if (!detailsResponse.ok) await responseError(detailsResponse);
+                const details = await detailsResponse.json();
+                preview.textContent = details.content;
+                preview.hidden = false;
+                previewButton.textContent = "Hide preview";
+              } catch (error) {
+                preview.textContent = `Could not load draft: ${error.message}`;
+                preview.hidden = false;
+              } finally {
+                previewButton.disabled = false;
+              }
+            });
+
+            saveButton.addEventListener("click", async () => {
+              if (!window.confirm(
+                `Save "${draft.filename}" to ${clientId}'s documents and index it for RAG?`,
+              )) return;
+              saveButton.disabled = true;
+              try {
+                const saveResponse = await fetch(
+                  `/markdown-drafts/${encodeURIComponent(draft.draft_id)}/save`,
+                  {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ client_id: clientId, run_id: runId }),
+                  },
+                );
+                if (!saveResponse.ok) await responseError(saveResponse);
+                saveButton.textContent = "Saved to documents";
+                title.textContent = `${draft.filename} (saved and indexed)`;
+                feedback.textContent = "Saved only after your approval.";
+                if (activeClient === clientId) {
+                  refreshDocuments().catch((error) => {
+                    documentListMessage.textContent =
+                      `Could not refresh documents: ${error.message}`;
+                  });
+                }
+              } catch (error) {
+                saveButton.disabled = false;
+                feedback.textContent =
+                  `Could not save Markdown draft: ${error.message}`;
+              }
+            });
+
+            actions.append(previewButton, saveButton);
+            card.append(title, actions, feedback, preview);
+            answer.append(card);
+          });
+        } catch (error) {
+          const feedback = document.createElement("p");
+          feedback.className = "markdown-draft-feedback";
+          feedback.textContent = `Could not load Markdown drafts: ${error.message}`;
+          answer.append(feedback);
+        }
       }
 
       function setStatus(text, active) {
@@ -1003,32 +1168,38 @@
         activity.className = "activity";
         activity.textContent = "Thinking";
         answer.append(answerText, activity);
+        const runId = crypto.randomUUID();
+        let activityTrail;
+        let runSteps = [];
         queryInput.value = "";
         sendButton.disabled = true;
         setStatus("Thinking...", true);
 
         const updateActivity = async () => {
           try {
-            const response = await fetch(`/llm/status?client_id=${encodeURIComponent(activeClient)}`);
+            const response = await fetch(`/llm/status?run_id=${encodeURIComponent(runId)}`);
             if (response.ok) {
-              const { status: current } = await response.json();
+              const { status: current, steps = [] } = await response.json();
+              runSteps = steps;
+              if (activityTrail) renderActionTrail(activityTrail, runSteps);
               activity.textContent = describeStatus(current);
-              setStatus(activity.textContent, true);
+              setStatus(activity.textContent, current !== "completed" && current !== "error");
             }
           } catch {
             activity.textContent = "Working";
           }
         };
-        const activityTimer = setInterval(updateActivity, 600);
+        let activityTimer;
 
         try {
           const response = await fetch("/llm/stream", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ client_id: activeClient, query }),
+            body: JSON.stringify({ client_id: activeClient, query, run_id: runId }),
           });
           if (!response.ok) await responseError(response);
           if (!response.body) throw new Error("The response stream is unavailable.");
+          activityTimer = setInterval(updateActivity, 600);
 
           const reader = response.body.getReader();
           const decoder = new TextDecoder();
@@ -1040,12 +1211,24 @@
           }
           answerText.textContent += decoder.decode();
           renderResponse(answer, answerText.textContent);
-          setStatus("Ready", true);
+          activityTrail = document.createElement("ol");
+          activityTrail.className = "action-trail";
+          answer.append(activityTrail);
+          await updateActivity();
+          renderActionTrail(activityTrail, runSteps);
+          await renderMarkdownDrafts(answer, runId, activeClient);
+          setStatus("Ready", false);
         } catch (error) {
           answerText.textContent += `${answerText.textContent ? "\n\n" : ""}${error.message}`;
           setStatus("Request failed", false);
         } finally {
-          clearInterval(activityTimer);
+          if (activityTimer) clearInterval(activityTimer);
+          if (!activityTrail) {
+            activityTrail = document.createElement("ol");
+            activityTrail.className = "action-trail";
+            answer.append(activityTrail);
+            renderActionTrail(activityTrail, runSteps);
+          }
           activity.remove();
           sendButton.disabled = false;
           queryInput.focus();
